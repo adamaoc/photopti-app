@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const CropGeometryApi = globalThis.CropGeometry;
 const Utils = globalThis.RendererUtils;
-const { getFileName, toFileUrl, cssEscape, formatFileSize } = Utils;
+const { getFileName, toFileUrl, formatFileSize } = Utils;
 
 // Folders the current images came from (a dropped folder, or a file's parent).
 let sourceRoots = [];
@@ -13,7 +13,10 @@ let workspaceMode = 'gallery';
 let thumbnailUrls = new Map();
 // Images whose preview could not be generated (corrupt or unreadable files).
 let failedThumbnails = new Set();
-let thumbnailRequestId = 0;
+let thumbnailQueue = [];
+const thumbnailsInFlight = new Set();
+// The gallery tile for each image on screen, by path.
+const thumbElements = new Map();
 let imageInfoCache = new Map();
 let selectedImageInfoRequestId = 0;
 let inputDialogOpen = false;
@@ -29,7 +32,8 @@ let coverCrop = createDefaultCoverCrop();
 let coverEditSession = null;
 
 const THUMBNAIL_PAGE_SIZE = 200;
-const THUMBNAIL_BATCH_SIZE = 40;
+// The main process works on at most this many photos at once.
+const THUMBNAILS_AT_ONCE = 8;
 const CROP_KEY_STEP = 1;
 const CROP_KEY_LARGE_STEP = 5;
 const CROP_KEY_RESIZE_STEP = 2;
@@ -933,6 +937,7 @@ function createThumbElement(p) {
     failedThumbnails.has(p) ? 'thumb-unavailable' : ''
   ].filter(Boolean).join(' ');
   div.dataset.path = p;
+  thumbElements.set(p, div);
   div.tabIndex = 0;
   div.setAttribute('role', 'button');
   div.setAttribute('aria-label', getThumbnailLabel(p, isSelected, isCover));
@@ -954,6 +959,7 @@ function createThumbElement(p) {
   }
   // The tile itself carries the accessible name; the image is decorative.
   img.alt = '';
+  img.decoding = 'async';
   div.appendChild(img);
   const badge = document.createElement('div');
   badge.className = 'thumb-badge hidden';
@@ -1003,8 +1009,9 @@ function createShowMoreElement(remaining) {
 }
 
 function showMoreThumbnails() {
-  renderedThumbnailLimit += THUMBNAIL_PAGE_SIZE;
-  renderThumbs(imagePaths);
+  const thumbs = $('#thumbs');
+  thumbs.querySelector('.thumb-overflow')?.remove();
+  appendThumbs(thumbs, renderedThumbnailLimit + THUMBNAIL_PAGE_SIZE);
 }
 
 function observeShowMore(element) {
@@ -1022,6 +1029,7 @@ function renderThumbs(imagePaths) {
   const dropzone = $('#dropzone');
   if (!thumbs) return;
   thumbs.innerHTML = '';
+  thumbElements.clear();
   if (imagePaths.length === 0) {
     renderedThumbnailLimit = 0;
     observeShowMore(null);
@@ -1029,60 +1037,64 @@ function renderThumbs(imagePaths) {
     if (dropzone) dropzone.classList.remove('hidden');
     return;
   }
-  renderedThumbnailLimit = Math.min(
-    imagePaths.length,
-    Math.max(renderedThumbnailLimit, THUMBNAIL_PAGE_SIZE)
-  );
-  const frag = document.createDocumentFragment();
-  const visiblePaths = imagePaths.slice(0, renderedThumbnailLimit);
-  visiblePaths.forEach((p) => frag.appendChild(createThumbElement(p)));
-  let showMore = null;
-  if (imagePaths.length > visiblePaths.length) {
-    showMore = createShowMoreElement(imagePaths.length - visiblePaths.length);
-    frag.appendChild(showMore);
-  }
-  thumbs.appendChild(frag);
+  appendThumbs(thumbs, Math.max(renderedThumbnailLimit, THUMBNAIL_PAGE_SIZE));
   const cropMode = workspaceMode === 'crop';
   thumbs.classList.toggle('hidden', cropMode);
   $('#galleryToolbar')?.classList.toggle('hidden', cropMode);
   if (dropzone) dropzone.classList.add('hidden');
-  observeShowMore(showMore);
-  loadVisibleThumbnails(visiblePaths);
 }
 
-async function loadVisibleThumbnails(paths) {
+/** Adds tiles after the ones already there, until `limit` images are shown. */
+function appendThumbs(thumbs, limit) {
+  const frag = document.createDocumentFragment();
+  imagePaths.slice(thumbElements.size, limit).forEach((p) => frag.appendChild(createThumbElement(p)));
+  renderedThumbnailLimit = Math.min(imagePaths.length, limit);
+  let showMore = null;
+  if (imagePaths.length > renderedThumbnailLimit) {
+    showMore = createShowMoreElement(imagePaths.length - renderedThumbnailLimit);
+    frag.appendChild(showMore);
+  }
+  thumbs.appendChild(frag);
+  observeShowMore(showMore);
+  loadVisibleThumbnails(imagePaths.slice(0, renderedThumbnailLimit));
+}
+
+function loadVisibleThumbnails(paths) {
   if (!window.photopti?.getThumbnails) return;
 
-  const missing = paths.filter(p => !thumbnailUrls.has(p) && !failedThumbnails.has(p));
-  if (missing.length === 0) return;
+  thumbnailQueue = paths.filter((p) => !thumbnailUrls.has(p) && !failedThumbnails.has(p) && !thumbnailsInFlight.has(p));
+  const free = THUMBNAILS_AT_ONCE - thumbnailsInFlight.size;
+  for (let i = 0; i < free; i++) loadNextThumbnail();
+}
 
-  const requestId = ++thumbnailRequestId;
-  for (let i = 0; i < missing.length; i += THUMBNAIL_BATCH_SIZE) {
-    const batch = missing.slice(i, i + THUMBNAIL_BATCH_SIZE);
-    let results;
-    try {
-      results = await window.photopti.getThumbnails(batch, { size: 220 });
-    } catch (error) {
-      return;
-    }
-    if (requestId !== thumbnailRequestId) return;
+// One at a time per lane, so each preview shows as soon as it is ready.
+async function loadNextThumbnail() {
+  const path = thumbnailQueue.shift();
+  if (!path) return;
+  thumbnailsInFlight.add(path);
+  try {
+    const results = await window.photopti.getThumbnails([path], { size: 220 });
+    showThumbnail(path, results?.[path]);
+  } catch (error) {
+    showThumbnail(path, null);
+  } finally {
+    thumbnailsInFlight.delete(path);
+  }
+  loadNextThumbnail();
+}
 
-    Object.entries(results || {}).forEach(([filePath, dataUrl]) => {
-      const thumb = document.querySelector(`.thumb[data-path="${cssEscape(filePath)}"]`);
-      const img = thumb?.querySelector('img');
-      if (dataUrl) {
-        thumbnailUrls.set(filePath, dataUrl);
-        if (img) {
-          img.src = dataUrl;
-          img.classList.remove('thumb-loading');
-        }
-        if (filePath === coverImagePath) updateCoverSummary();
-      } else {
-        failedThumbnails.add(filePath);
-        if (thumb) thumb.classList.add('thumb-unavailable');
-        if (img) img.classList.remove('thumb-loading');
-      }
-    });
+function showThumbnail(path, dataUrl) {
+  const thumb = thumbElements.get(path);
+  if (!thumb) return; // Removed while it was loading.
+  const img = thumb.querySelector('img');
+  img.classList.remove('thumb-loading');
+  if (dataUrl) {
+    thumbnailUrls.set(path, dataUrl);
+    img.src = dataUrl;
+    if (path === coverImagePath) updateCoverSummary();
+  } else {
+    failedThumbnails.add(path);
+    thumb.classList.add('thumb-unavailable');
   }
 }
 
@@ -1257,7 +1269,7 @@ function initProcess() {
       ? `Creating cover image… ${processed} done${errorText}`
       : `Processing ${current}/${total}… ${processed} done${errorText}`);
     if (file && ok && kind !== 'cover') {
-      const el = document.querySelector(`.thumb[data-path="${cssEscape(file)}"] .thumb-badge`);
+      const el = thumbElements.get(file)?.querySelector('.thumb-badge');
       if (el) el.classList.remove('hidden');
     }
   });
@@ -1347,7 +1359,8 @@ function initProcess() {
     failedThumbnails = new Set();
     imageInfoCache = new Map();
     renderedThumbnailLimit = 0;
-    thumbnailRequestId++;
+    thumbnailQueue = [];
+    thumbElements.clear();
     resetCoverCrop();
     observeShowMore(null);
     $('#thumbs').innerHTML = '';

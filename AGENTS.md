@@ -34,7 +34,7 @@ npm run dist:mac    # package for macOS into dist/
 
 `PHOTOPTI_DEVTOOLS=1 npm start` opens DevTools. Reload the window for renderer changes. Restart for main-process or preload changes.
 
-CI runs `npm run check` on Node 22 and 24, plus the e2e job, on every push and pull request.
+CI runs `npm run check` on Node 22 and 24 and on macOS, plus the e2e job, on every push and pull request.
 
 ## Rules
 
@@ -45,6 +45,17 @@ CI runs `npm run check` on Node 22 and 24, plus the e2e job, on every push and p
 - Prefer the existing modules over a new dependency. Sharp and `@img` must stay in `asarUnpack`, or the packaged app cannot load them.
 - Signing and notarization credentials come from the environment only. Never commit them.
 - Branch from `main`. Short imperative commit subjects.
+
+## Speed and memory
+
+Most of the time goes to a few settings in the image libraries, not to JavaScript. Keep these:
+
+- Resize before converting colours (`resizeBeforeColors`). sharp does it the other way round, which doubled the time for photos with a colour profile.
+- Require sharp through `main-process/sharp.js`. It turns off the cache and gives each photo one thread, because photos are already worked on side by side.
+- `main.js` sets `UV_THREADPOOL_SIZE` before anything else. sharp works on that pool, and its default of 4 threads would undo the higher concurrency.
+- Run photo work through `photoMemory`, or a batch of large HEICs needs several gigabytes.
+- HEIC: macOS decodes it through `sips`. Elsewhere, and when `sips` fails, WebAssembly does it in a worker thread, never on the main process, which it would freeze for seconds.
+- `ipc.js` loads sharp only when it is needed or after the window shows. A top-level `require` of an image module there slows down opening the app.
 
 ## Install the Mac app locally
 

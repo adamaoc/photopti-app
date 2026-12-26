@@ -35,7 +35,15 @@
       "main.js",
       "main-process/**/*",
       "preload.js",
-      "renderer/**/*"
+      "renderer/**/*",
+      "!node_modules/sharp/{src,install}",
+      "!node_modules/@img/*linuxmusl*/**",
+      "!node_modules/libheif-js/libheif",
+      "!node_modules/libheif-js/libheif-wasm/!(libheif-bundle.js|LICENSE)"
+    ],
+    "electronLanguages": [
+      "en",
+      "en-US"
     ],
     "extraResources": [
       {
