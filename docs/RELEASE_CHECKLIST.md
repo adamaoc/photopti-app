@@ -12,7 +12,7 @@
 ## Package and test
 
 - [ ] Build on each release platform with `npm run dist:mac`, `npm run dist:win`, or `npm run dist:linux`.
-- [ ] Sign Windows and macOS artifacts; notarize macOS artifacts using CI or local environment secrets.
+- [ ] Check the macOS signature: `codesign --verify --deep --strict dist/mac-arm64/Photopti.app`. It is ad hoc, not notarized, so the release notes need the first-open steps from the README.
 - [ ] Inspect packaged contents and scan artifacts with platform-appropriate security tooling.
 - [ ] Install each package on a clean supported system.
 - [ ] Verify file and folder selection, thumbnails, resize by width and percentage, rename, custom output location, cover crop presets and free crop, cancellation, and a forced file-level error.

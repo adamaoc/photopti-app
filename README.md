@@ -2,19 +2,33 @@
 
 Photopti is a local-first desktop app for photographers, designers, and web teams who need to resize and compress batches of images without uploading them to a service. It also creates a precisely cropped cover image alongside the batch output.
 
+## Download for Mac
+
+[**Download the latest release**](https://github.com/adamaoc/photopti-app/releases/latest) and pick the `.dmg` file. It needs a Mac with an Apple chip (M1 or newer) and macOS 13 or later.
+
+Open the `.dmg` and drag Photopti into Applications. Photopti is not registered with Apple, so macOS blocks it the first time:
+
+1. Open Photopti and close the warning.
+2. Open **System Settings**, then **Privacy & Security**, and scroll down to the message about Photopti.
+3. Click **Open Anyway** and confirm.
+
+After that it opens normally. Only do this for a copy you downloaded from this repository. Each release lists checksums if you want to check the file first.
+
+There is no ready-made download for Intel Macs, Windows, or Linux yet. On those, [run it from source](#develop-locally).
+
 ## Screenshots
-
-### Start with drag and drop
-
-Drop files or a folder into the workspace, or click to browse. Batch settings stay visible on the right so width, quality, rename base, and output folder are ready before processing begins.
-
-![Photopti empty state with drag-and-drop zone and batch settings](assets/demo/Photo-Opti-demo-002.jpg)
 
 ### Review a large gallery
 
 Imported images appear as a scrollable thumbnail grid. The sidebar stays fixed while you browse, and the footer tracks how many images are loaded. When files come from more than one folder, Photopti prompts you to choose a shared output location.
 
 ![Photopti gallery with many thumbnails and multi-folder output selection](assets/demo/Photo-Opti-demo-004.jpg)
+
+### Start with drag and drop
+
+Drop files or a folder into the workspace, or click to browse. Batch settings stay visible on the right so width, quality, rename base, and output folder are ready before processing begins.
+
+![Photopti empty state with drag-and-drop zone and batch settings](assets/demo/Photo-Opti-demo-002.jpg)
 
 ### Inspect a selected image
 
@@ -44,12 +58,6 @@ Click the star on a thumbnail (or **Set as cover** in the sidebar) to open the c
 Photopti accepts PNG, JPEG, WebP, GIF, TIFF, BMP, AVIF, HEIC, and HEIF input. Photos are rotated upright using their EXIF orientation. Animated inputs are not preserved as animations.
 
 All processing happens on the local computer. Source files are never modified. By default, results are written to an `Opti/` directory inside the selected folder (or the folder that holds the selected files); the output directory name can be changed, and images already inside it are never picked up again. When images come from unrelated folders, the app asks for an output location. Existing output names are preserved and new files receive a numeric suffix instead of being overwritten. Hidden files, such as macOS `._` sidecar files, are skipped.
-
-## Install a release
-
-Download the artifact for your operating system from [GitHub Releases](https://github.com/adamaoc/photopti-app/releases). Builds are configured for macOS (`.dmg` and `.zip`), Windows (`.exe` and `.zip`), and Linux (`.AppImage`, `.deb`, and `.tar.gz`). Availability depends on the artifacts published for each release; platform builds have not yet been verified on every supported operating system.
-
-Current releases may be unsigned. On macOS, Gatekeeper may block an unsigned build: open it with Control-click **Open** and confirm only if it came from this repository. Windows may display a SmartScreen warning. Official releases should be signed and, on macOS, notarized before broad distribution.
 
 ## Develop locally
 
@@ -99,6 +107,8 @@ npm run dist:linux
 
 `npm run dist` requests all configured targets and is intended for a properly provisioned release environment. Artifacts are written to `dist/`, which is ignored by Git. Cross-platform packaging can require additional host tools and does not replace testing on the target platform.
 
+The macOS build is signed locally (ad hoc), without an Apple account, because `build.mac.identity` in `package.json` is `"-"`. To sign with a Developer ID certificate instead, remove that line.
+
 Signing credentials must be supplied through the environment and must never be committed. The macOS notarization hook accepts either `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, and `APPLE_TEAM_ID`, or the App Store Connect API variables `APPLE_API_KEY`, `APPLE_API_KEY_ID`, and `APPLE_API_ISSUER`. See [the release checklist](docs/RELEASE_CHECKLIST.md) for the full process.
 
 ## Project structure
@@ -118,7 +128,7 @@ docs/                   Maintainer documentation
 
 ## Status and limitations
 
-Photopti is usable but is preparing for its first broadly supported public release. Folder discovery is capped at 10,000 files and 12 directory levels (the app tells you when it stops early). Output from nested folders is written to a single flat output folder. Animation is not preserved, and HEIC metadata is not carried over. On Windows and Linux, HEIC photos are decoded more slowly and without their colour profile, so iPhone photos can look slightly dull. Automated tests do not replace hands-on testing of packaged builds or every source codec on macOS, Windows, and Linux.
+Only the Mac build for Apple chips has been released and tested as a package. Folder discovery is capped at 10,000 files and 12 directory levels (the app tells you when it stops early). Output from nested folders is written to a single flat output folder. Animation is not preserved, and HEIC metadata is not carried over. On Windows and Linux, HEIC photos are decoded more slowly and without their colour profile, so iPhone photos can look slightly dull. Automated tests do not replace hands-on testing of packaged builds or every source codec on macOS, Windows, and Linux.
 
 ## Contributing and support
 
