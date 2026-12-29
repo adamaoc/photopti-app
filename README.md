@@ -20,9 +20,9 @@ There is no ready-made download for Intel Macs, Windows, or Linux yet. On those,
 
 ### Review a large gallery
 
-Imported images appear as a scrollable thumbnail grid. The sidebar stays fixed while you browse, and the footer tracks how many images are loaded. When files come from more than one folder, Photopti prompts you to choose a shared output location.
+Imported images appear as a scrollable thumbnail grid. The sidebar holds the batch settings, the saved cover, and details of the selected image. When files come from more than one folder, Photopti prompts you to choose a shared output location.
 
-![Photopti gallery with many thumbnails and multi-folder output selection](assets/demo/Photo-Opti-demo-004.jpg)
+![Photopti gallery of 31 images with batch settings and a saved cover image](assets/demo/Photo-Opti-demo-004.jpg)
 
 ### Start with drag and drop
 
