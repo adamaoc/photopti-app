@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const CropGeometryApi = globalThis.CropGeometry;
 const Utils = globalThis.RendererUtils;
-const { getFileName, toFileUrl, formatFileSize } = Utils;
+const { getFileName, needsPreview, toFileUrl, formatFileSize } = Utils;
 
 // Folders the current images came from (a dropped folder, or a file's parent).
 let sourceRoots = [];
@@ -34,6 +34,7 @@ let coverEditSession = null;
 const THUMBNAIL_PAGE_SIZE = 200;
 // The main process works on at most this many photos at once.
 const THUMBNAILS_AT_ONCE = 8;
+const COVER_PREVIEW_SIZE = 2048;
 const CROP_KEY_STEP = 1;
 const CROP_KEY_LARGE_STEP = 5;
 const CROP_KEY_RESIZE_STEP = 2;
@@ -634,6 +635,25 @@ function updateCoverOutputDimensions(anchor = 'width') {
   return true;
 }
 
+async function showCoverImage(img, path) {
+  if (!needsPreview(path)) {
+    img.src = toFileUrl(path);
+    return;
+  }
+  // The browser cannot open this format, so the main process sends a JPEG of it.
+  img.removeAttribute('src');
+  let preview = null;
+  try {
+    const results = await window.photopti.getThumbnails([path], { size: COVER_PREVIEW_SIZE });
+    preview = results?.[path];
+  } catch {
+    // Handled below, like a file that could not be read.
+  }
+  if (img.dataset.coverPath !== path) return; // Another cover was opened meanwhile.
+  if (preview) img.src = preview;
+  else setStatus(`Could not show a preview of ${getFileName(path)}.`);
+}
+
 function updateCoverCropUI() {
   const editor = $('#coverEditor');
   const controls = $('#coverControls');
@@ -661,7 +681,7 @@ function updateCoverCropUI() {
   controls.classList.remove('hidden');
   if (img.dataset.coverPath !== coverImagePath) {
     img.dataset.coverPath = coverImagePath;
-    img.src = toFileUrl(coverImagePath);
+    showCoverImage(img, coverImagePath);
   }
   if (file) file.textContent = getFileName(coverImagePath);
   if (aspect) aspect.value = coverCrop.aspectRatio;

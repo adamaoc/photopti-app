@@ -17,6 +17,11 @@ test("gets file names and parents on any platform", () => {
   assert.equal(Utils.getParentDir("C:\\photos\\a.jpg"), "C:\\photos");
 });
 
+test("knows which formats the browser cannot show", () => {
+  for (const name of ["/p/a.heic", "/p/A.HEIC", "/p/a.heif", "/p/a.tiff"]) assert.equal(Utils.needsPreview(name), true, name);
+  for (const name of ["/p/a.jpg", "/p/a.avif", "/p/heic/a.png"]) assert.equal(Utils.needsPreview(name), false, name);
+});
+
 test("collapses and prunes source roots", () => {
   assert.deepEqual(Utils.collapseRoots(["/p/2024", "/p", "/p", "/q"]), ["/p", "/q"]);
   assert.deepEqual(Utils.collapseRoots(["C:\\p", "C:\\p\\sub"]), ["C:\\p"]);

@@ -68,7 +68,7 @@ rm -rf /Applications/Photopti.app
 cp -R dist/mac-arm64/Photopti.app /Applications/
 ```
 
-Without Apple credentials in the environment the build is ad-hoc signed and notarization is skipped. That is fine for this machine.
+The build is ad-hoc signed (`build.mac.identity` is `"-"`) and notarization is skipped. There is no Apple Developer membership, on purpose. Without that setting electron-builder skips signing, which leaves a broken signature, and macOS can call a downloaded copy "damaged".
 
 ## Issues
 
