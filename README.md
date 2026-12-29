@@ -22,19 +22,19 @@ There is no ready-made download for Intel Macs, Windows, or Linux yet. On those,
 
 Imported images appear as a scrollable thumbnail grid. The sidebar holds the batch settings, the saved cover, and details of the selected image. When files come from more than one folder, Photopti prompts you to choose a shared output location.
 
-![Photopti gallery of 31 images with batch settings and a saved cover image](assets/demo/Photo-Opti-demo-004.jpg)
+![Photopti gallery of 26 images with batch settings and a saved cover image](assets/demo/Photo-Opti-demo-004.jpg)
 
 ### Start with drag and drop
 
-Drop files or a folder into the workspace, or click to browse. Batch settings stay visible on the right so width, quality, rename base, and output folder are ready before processing begins.
+Drop files or a folder into the workspace, or click to browse. The batch settings on the right cover size, quality, format, metadata, file names, and the output folder.
 
 ![Photopti empty state with drag-and-drop zone and batch settings](assets/demo/Photo-Opti-demo-002.jpg)
 
 ### Inspect a selected image
 
-Click any thumbnail to see its metadata in the sidebar: filename, dimensions, file size, format, and source location. If that image is the cover, the panel labels it accordingly so you can confirm the hero asset before processing.
+Click any thumbnail to see its metadata in the sidebar: filename, dimensions, file size, format, and source location. From there you can set it as the cover. If it already is the cover, the panel says so.
 
-![Photopti selected image details with a cover image marked in the gallery](assets/demo/Photo-Opti-demo-001.jpg)
+![Photopti showing the details of a selected image below the saved cover](assets/demo/Photo-Opti-demo-001.jpg)
 
 ### Crop a dedicated cover image
 
