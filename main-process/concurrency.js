@@ -1,10 +1,13 @@
 const os = require("os");
 
-function getDefaultConcurrency(max = 4) {
-  const cpus = typeof os.availableParallelism === "function"
-    ? os.availableParallelism()
-    : os.cpus().length;
-  return Math.max(1, Math.min(max, Math.floor(cpus / 2) || 1));
+/** One core is left free for the window. */
+function getUsableCores(cores = os.availableParallelism()) {
+  return Math.max(1, cores - 1);
+}
+
+/** How many photos to work on at once. More than eight gains little. */
+function getDefaultConcurrency(cores) {
+  return Math.min(8, getUsableCores(cores));
 }
 
 /**
@@ -36,5 +39,6 @@ async function mapWithConcurrency(items, limit, worker, { shouldStop } = {}) {
 
 module.exports = {
   getDefaultConcurrency,
+  getUsableCores,
   mapWithConcurrency,
 };

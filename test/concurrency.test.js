@@ -27,7 +27,6 @@ test("stops scheduling new work when asked", async () => {
   assert.equal(started, 2);
 });
 
-test("default concurrency is between 1 and 4", () => {
-  const value = getDefaultConcurrency();
-  assert.ok(value >= 1 && value <= 4);
+test("default concurrency leaves one core free, up to eight photos at once", () => {
+  assert.deepEqual([1, 2, 6, 10, 32].map(getDefaultConcurrency), [1, 1, 5, 8, 8]);
 });

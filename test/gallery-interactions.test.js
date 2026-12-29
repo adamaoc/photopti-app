@@ -66,6 +66,17 @@ class TestElement {
     return child;
   }
 
+  remove() {
+    this.parentNode.children = this.parentNode.children.filter((child) => child !== this);
+  }
+
+  querySelector(selector) {
+    const matches = (element) => selector.startsWith('.')
+      ? element.classList.contains(selector.slice(1))
+      : element.tagName === selector.toUpperCase();
+    return descendants(this).find(matches) || null;
+  }
+
   addEventListener(type, listener) {
     const listeners = this.listeners.get(type) || [];
     listeners.push(listener);
@@ -309,6 +320,38 @@ test('renders large galleries in pages so every image stays reachable', () => {
   const last = findThumb(thumbs, '/photos/449.jpg');
   findByClass(last, 'thumb-cover-action').dispatch('click');
   assert.equal(run('coverImagePath'), '/photos/449.jpg');
+});
+
+test('shows each preview as soon as it is ready, and keeps tiles when paging', async () => {
+  const { thumbs, run } = createSandbox();
+  run(`
+    pending = new Map();
+    window.photopti = { getThumbnails: ([path]) => new Promise((resolve) => {
+      pending.set(path, (url) => resolve({ [path]: url }));
+    }) };
+    imagePaths = Array.from({ length: 210 }, (_, i) => '/photos/' + i + '.jpg');
+    renderThumbs(imagePaths);
+  `);
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  assert.equal(run('pending.size'), 8);
+
+  // A slow first photo does not hold up the others, and a bad one is marked.
+  run("pending.get('/photos/3.jpg')('data:three'); pending.get('/photos/4.jpg')(null)");
+  await settle();
+  const third = findThumb(thumbs, '/photos/3.jpg');
+  assert.equal(third.children[0].src, 'data:three');
+  assert.equal(findThumb(thumbs, '/photos/4.jpg').classList.contains('thumb-unavailable'), true);
+  assert.equal(run('pending.size'), 10);
+
+  findByClass(thumbs, 'thumb-show-more').dispatch('click');
+  assert.equal(findThumb(thumbs, '/photos/3.jpg'), third);
+  assert.equal(run('pending.size'), 10);
+
+  // Removing an image drops its preview, even one that is still loading.
+  findByClass(findThumb(thumbs, '/photos/0.jpg'), 'thumb-remove').dispatch('click');
+  run("pending.get('/photos/0.jpg')('data:zero')");
+  await settle();
+  assert.equal(run("thumbnailUrls.has('/photos/0.jpg')"), false);
 });
 
 test('does not remove images while a batch is running', () => {

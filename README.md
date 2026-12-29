@@ -118,7 +118,7 @@ docs/                   Maintainer documentation
 
 ## Status and limitations
 
-Photopti is usable but is preparing for its first broadly supported public release. Folder discovery is capped at 10,000 files and 12 directory levels (the app tells you when it stops early). Output from nested folders is written to a single flat output folder. Animation is not preserved, and HEIC metadata is not carried over. Automated tests do not replace hands-on testing of packaged builds or every source codec on macOS, Windows, and Linux.
+Photopti is usable but is preparing for its first broadly supported public release. Folder discovery is capped at 10,000 files and 12 directory levels (the app tells you when it stops early). Output from nested folders is written to a single flat output folder. Animation is not preserved, and HEIC metadata is not carried over. On Windows and Linux, HEIC photos are decoded more slowly and without their colour profile, so iPhone photos can look slightly dull. Automated tests do not replace hands-on testing of packaged builds or every source codec on macOS, Windows, and Linux.
 
 ## Contributing and support
 

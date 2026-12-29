@@ -1,11 +1,19 @@
 const path = require("path");
 const { pathToFileURL } = require("url");
 const { resolveInputPaths } = require("./file-discovery");
-const { getErrorMessage, processImages } = require("./image-processor");
 const { resolveLogoPath } = require("./logo-paths");
-const { getImageInfo } = require("./image-info");
-const { getThumbnails } = require("./thumbnails");
 const { SUPPORTED_FORMATS } = require("./constants");
+
+// sharp takes a while to load, so nothing here loads it until it is needed. The
+// window opens sooner that way. `warmUp` gets it ready once the window is showing.
+const processImages = (...args) => require("./image-processor").processImages(...args);
+const getImageInfo = (...args) => require("./image-info").getImageInfo(...args);
+const getThumbnails = (...args) => require("./thumbnails").getThumbnails(...args);
+
+function warmUp() {
+  require("./thumbnails");
+  require("./image-processor");
+}
 
 /**
  * Tracks which paths the user actually chose (by dialog or drag and drop), so
@@ -127,7 +135,7 @@ function createProcessRunner({ registry, process = processImages }) {
     } catch (err) {
       safeSend(webContents, "process-complete", {
         ok: false,
-        error: getErrorMessage(err),
+        error: err instanceof Error ? err.message : String(err),
       });
     } finally {
       webContents.removeListener?.("destroyed", cancelOnClose);
@@ -223,4 +231,5 @@ module.exports = {
   createPathRegistry,
   createProcessRunner,
   registerIpcHandlers,
+  warmUp,
 };

@@ -4,6 +4,7 @@ const path = require("path");
 const sharp = require("sharp");
 const test = require("node:test");
 const { withTempDir, writeImage } = require("./helpers");
+const { photoMemory } = require("../main-process/memory-budget");
 const {
   collapseSourceRoots,
   normalizeProcessOptions,
@@ -260,5 +261,73 @@ test("removes partially written output when a file fails", async () => {
 
     assert.equal(summary.errors, 1);
     assert.equal(fs.existsSync(path.join(dir, "Opti", "bad.jpg")), false);
+  });
+});
+
+test("converts Display P3 photos to the same colours as sharp does on its own", async () => {
+  await withTempDir(async (dir) => {
+    // A gradient, half see-through, stored with Display P3 colours.
+    const [width, height] = [300, 200];
+    const pixels = Buffer.alloc(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      pixels.set([(i % width) * 0.85, 200, Math.floor(i / width), i % width < 150 ? 255 : 128], i * 4);
+    }
+    const source = path.join(dir, "wide.png");
+    await sharp(pixels, { raw: { width, height, channels: 4 } }).withIccProfile("p3").png().toFile(source);
+
+    const outputs = {
+      jpeg: (image) => image.flatten({ background: "#ffffff" }).jpeg({ quality: 100, mozjpeg: true }),
+      webp: (image) => image.webp({ quality: 100 }),
+    };
+    for (const [format, save] of Object.entries(outputs)) {
+      const summary = await processImages({
+        paths: [source],
+        options: {
+          width: 100,
+          quality: 100,
+          format,
+          output: format,
+          coverImagePath: source,
+          cover: { aspectRatio: "free", width: 100, height: 50, crop: { x: 0, y: 0, width: 100, height: 75 } },
+        },
+      });
+      assert.equal(summary.cover.processed, 1);
+      const expected = {
+        [path.join(dir, format, `wide${format === "jpeg" ? ".jpg" : ".webp"}`)]: sharp(source).resize(100),
+        [summary.cover.dest]: sharp(source)
+          .extract({ left: 0, top: 0, width, height: 150 })
+          .resize(100, 50, { fit: "fill" }),
+      };
+      for (const [file, image] of Object.entries(expected)) {
+        assert.equal((await sharp(file).metadata()).hasProfile, false);
+        const [actual, wanted] = await Promise.all([
+          sharp(file).ensureAlpha().raw().toBuffer(),
+          sharp(await save(image).toBuffer()).ensureAlpha().raw().toBuffer(),
+        ]);
+        assert.equal(actual.length, wanted.length);
+        const worst = actual.reduce((most, value, i) => Math.max(most, Math.abs(value - wanted[i])), 0);
+        assert.ok(worst <= 8, `${path.basename(file)} is off by ${worst}`);
+      }
+    }
+  });
+});
+
+test("counts photos still waiting for memory as skipped when canceled", async () => {
+  await withTempDir(async (dir) => {
+    const paths = await Promise.all(
+      ["a", "b", "c"].map((name) => writeImage(path.join(dir, `${name}.png`)))
+    );
+    let canceled = false;
+    let release;
+    const busy = photoMemory.run(Number.MAX_SAFE_INTEGER, () => new Promise((resolve) => { release = resolve; }));
+    const batch = processImages({ paths, options: {} }, null, { concurrency: 2, shouldCancel: () => canceled });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    canceled = true;
+    release();
+    await busy;
+
+    const summary = await batch;
+    assert.deepEqual([summary.processed, summary.skipped, summary.canceled], [0, 3, true]);
+    assert.deepEqual(fs.readdirSync(path.join(dir, "Opti")), []);
   });
 });

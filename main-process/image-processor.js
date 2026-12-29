@@ -13,13 +13,18 @@ const {
   parseOutputDimension,
 } = require("../renderer/crop-geometry");
 const { resolveInputPaths } = require("./file-discovery");
-const { createImageInput } = require("./image-input");
+const { createImageInput, estimateMemory } = require("./image-input");
 const { getDefaultConcurrency, mapWithConcurrency } = require("./concurrency");
+const { photoMemory } = require("./memory-budget");
+const { setPhotosAtOnce, sharp } = require("./sharp");
 
 const DEFAULT_COVER_WIDTH = 1600;
 const DEFAULT_COVER_HEIGHT = 900;
 const DEFAULT_COVER_ASPECT_RATIO = "16:9";
 const MAX_IMAGE_DIMENSION = 20000;
+// 0 is fastest and 9 smallest. The usual 4 takes about ten times as long as this
+// for files roughly 10% smaller.
+const AVIF_EFFORT = 2;
 // Control characters and characters that are invalid in Windows file names.
 // eslint-disable-next-line no-control-regex
 const UNSAFE_FILE_NAME_CHARACTERS = /[<>:"|?*\u0000-\u001F]/g;
@@ -233,7 +238,7 @@ function applyOutputFormat(instance, options) {
     case "webp":
       return output.webp({ quality: options.quality });
     case "avif":
-      return output.avif({ quality: options.quality });
+      return output.avif({ quality: options.quality, effort: AVIF_EFFORT });
     default:
       // JPEG has no alpha channel: composite transparency onto the background
       // instead of letting it turn black.
@@ -250,9 +255,22 @@ function getTargetWidth(sourceWidth, options) {
   return options.width || 800;
 }
 
+/**
+ * sharp converts a photo's own colours to sRGB before it resizes, which can take
+ * as long as everything else together. This resizes first, so only the small
+ * result is converted. Pass it a pipeline that makes the photo smaller.
+ */
+async function resizeBeforeColors(instance, metadata, options) {
+  const converts = metadata.hasProfile && !options.keepMetadata;
+  // Other colour spaces, such as CMYK, need their profile from the start.
+  if (!converts || metadata.space !== "srgb" || metadata.depth !== "uchar") return instance;
+  return sharp(await instance.keepIccProfile().tiff({ compression: "none" }).toBuffer());
+}
+
 async function processStandardImage(filePath, dest, options) {
   let instance = await createImageInput(filePath);
-  const { width } = getUprightSize(await instance.metadata());
+  const metadata = await instance.metadata();
+  const { width } = getUprightSize(metadata);
   if (!width) throw new Error("Could not read image dimensions");
 
   const targetWidth = getTargetWidth(width, options);
@@ -262,17 +280,22 @@ async function processStandardImage(filePath, dest, options) {
   if (targetWidth !== width) {
     instance = instance.resize({ width: targetWidth, withoutEnlargement: !allowEnlarge });
   }
+  if (targetWidth < width) instance = await resizeBeforeColors(instance, metadata, options);
   await applyOutputFormat(instance, options).toFile(dest);
 }
 
 async function processCoverImage(filePath, dest, options) {
   let instance = await createImageInput(filePath);
-  const extract = getCoverExtract(getUprightSize(await instance.metadata()), options.cover.crop);
+  const metadata = await instance.metadata();
+  const extract = getCoverExtract(getUprightSize(metadata), options.cover.crop);
   instance = instance
     .extract(extract)
     .resize(options.cover.width, options.cover.height, {
       fit: "fill",
     });
+  if (options.cover.width * options.cover.height < extract.width * extract.height) {
+    instance = await resizeBeforeColors(instance, metadata, options);
+  }
   await applyOutputFormat(instance, options).toFile(dest);
 }
 
@@ -375,17 +398,28 @@ async function processImages(payload, onProgress, controls = {}) {
   let processed = 0;
   let errors = 0;
   let completed = 0;
+  let canceledWhileWaiting = 0;
   let inputBytes = 0;
   let outputBytes = 0;
   const failures = [];
 
+  setPhotosAtOnce(jobs.length);
   const { started } = await mapWithConcurrency(
     jobs,
     controls.concurrency || getDefaultConcurrency(),
     async ({ filePath, dest }) => {
       let ok = false;
       try {
-        await processStandardImage(filePath, dest, options);
+        const finished = await photoMemory.run(await estimateMemory(filePath), async () => {
+          // The wait can be long enough for the user to cancel.
+          if (shouldCancel()) return false;
+          await processStandardImage(filePath, dest, options);
+          return true;
+        });
+        if (!finished) {
+          canceledWhileWaiting++;
+          return;
+        }
         const [sourceSize, destSize] = await Promise.all([getFileSize(filePath), getFileSize(dest)]);
         inputBytes += sourceSize;
         outputBytes += destSize;
@@ -414,7 +448,7 @@ async function processImages(payload, onProgress, controls = {}) {
     { shouldStop: shouldCancel }
   );
 
-  const skipped = jobs.length - started;
+  const skipped = jobs.length - started + canceledWhileWaiting;
   const canceled = skipped > 0;
 
   let coverProcessed = 0;
@@ -442,7 +476,11 @@ async function processImages(payload, onProgress, controls = {}) {
     };
     reportCover(false);
     try {
-      await processCoverImage(options.coverImagePath, coverDest, options);
+      setPhotosAtOnce(1);
+      await photoMemory.run(
+        await estimateMemory(options.coverImagePath),
+        () => processCoverImage(options.coverImagePath, coverDest, options)
+      );
       coverProcessed = 1;
       coverBytes = await getFileSize(coverDest);
       reportCover(true);

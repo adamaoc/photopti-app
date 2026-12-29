@@ -1,8 +1,8 @@
 const fs = require("fs");
 const path = require("path");
-const sharp = require("sharp");
-const heicDecode = require("heic-decode");
 const { HEIC_FORMATS } = require("./constants");
+const { decodeHeic, isCompleteHeic } = require("./heic");
+const { sharp } = require("./sharp");
 
 function isHeicPath(filePath) {
   return HEIC_FORMATS.has(path.extname(filePath).toLowerCase());
@@ -13,40 +13,39 @@ function isHeicPath(filePath) {
  * is applied on input so resize, extract, and output all see the image the way
  * a viewer (and the crop preview) shows it.
  *
- * HEIC/HEIF is decoded straight to raw RGBA instead of being re-encoded to an
- * intermediate JPEG, so it is compressed only once, at the requested quality.
+ * sharp cannot decode HEIC/HEIF, so its pixels are handed over uncompressed.
+ * That way it is compressed only once, at the requested quality.
  */
-async function createImageInput(filePath, { failOn = "warning" } = {}) {
+async function createImageInput(filePath) {
   if (!isHeicPath(filePath)) {
-    return sharp(filePath, { autoOrient: true, failOn });
+    return sharp(filePath, { autoOrient: true, failOn: "warning" });
   }
 
-  const buffer = await fs.promises.readFile(filePath);
-  const { width, height, data } = await heicDecode({ buffer });
-  return sharp(Buffer.from(data.buffer, data.byteOffset, data.byteLength), {
-    raw: { width, height, channels: 4 },
-  });
+  // macOS fills the missing part of a cut-short photo with grey and reports success.
+  if (!(await isCompleteHeic(filePath))) {
+    throw new Error("The image file is damaged or incomplete");
+  }
+  const { input, options } = await decodeHeic(filePath);
+  return sharp(input, options);
+}
+
+/** Like `createImageInput`, but quicker, and shows what it can of damaged files. */
+async function createPreviewInput(filePath, size) {
+  if (!isHeicPath(filePath)) {
+    return sharp(filePath, { autoOrient: true, failOn: "none" });
+  }
+
+  const { width, height } = await readImageMetadata(filePath);
+  // Twice the size, so sharp still does the final, sharper shrink.
+  const maxSide = Math.min(size * 2, Math.max(width, height));
+  const { input, options } = await decodeHeic(filePath, { maxSide });
+  return sharp(input, { ...options, failOn: "none" });
 }
 
 /**
- * Reads upright dimensions and format without decoding pixels where possible.
+ * Reads upright dimensions and format without decoding pixels.
  */
 async function readImageMetadata(filePath) {
-  if (isHeicPath(filePath)) {
-    const buffer = await fs.promises.readFile(filePath);
-    const images = await heicDecode.all({ buffer });
-    try {
-      const [primary] = images;
-      return {
-        width: primary?.width ?? null,
-        height: primary?.height ?? null,
-        format: "heif",
-      };
-    } finally {
-      images.dispose();
-    }
-  }
-
   const metadata = await sharp(filePath, { failOn: "none" }).metadata();
   const oriented = metadata.autoOrient || metadata;
   return {
@@ -56,8 +55,29 @@ async function readImageMetadata(filePath) {
   };
 }
 
+/** A rough, slightly high guess at the bytes needed to work on a photo. */
+async function estimateMemory(filePath) {
+  try {
+    const [{ size }, { width, height, format }] = await Promise.all([
+      fs.promises.stat(filePath),
+      readImageMetadata(filePath),
+    ]);
+    // Most formats stream through in strips. HEIC and AVIF are decoded whole,
+    // and WebAssembly keeps several copies of the picture.
+    let bytesPerPixel = 3;
+    if (format === "heif") {
+      bytesPerPixel = isHeicPath(filePath) && process.platform !== "darwin" ? 20 : 8;
+    }
+    return size + width * height * bytesPerPixel;
+  } catch (error) {
+    return 0; // Processing it will report what is wrong.
+  }
+}
+
 module.exports = {
   createImageInput,
+  createPreviewInput,
+  estimateMemory,
   isHeicPath,
   readImageMetadata,
 };

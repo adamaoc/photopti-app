@@ -82,11 +82,6 @@
     return `file://${encoded}`;
   }
 
-  function cssEscape(value) {
-    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') return CSS.escape(value);
-    return String(value).replace(/["\\]/g, '\\$&');
-  }
-
   function formatFileSize(bytes) {
     if (!(bytes >= 0)) return 'Unknown';
     if (bytes < 1024) return `${bytes} B`;
@@ -157,7 +152,6 @@
     DEFAULT_SETTINGS,
     SETTINGS_KEY,
     collapseRoots,
-    cssEscape,
     formatFileSize,
     formatSavings,
     getFileName,

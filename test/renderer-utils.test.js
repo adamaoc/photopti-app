@@ -17,10 +17,6 @@ test("gets file names and parents on any platform", () => {
   assert.equal(Utils.getParentDir("C:\\photos\\a.jpg"), "C:\\photos");
 });
 
-test("escapes quotes and backslashes for attribute selectors", () => {
-  assert.equal(Utils.cssEscape('/a "quoted" \\ path'), '/a \\"quoted\\" \\\\ path');
-});
-
 test("collapses and prunes source roots", () => {
   assert.deepEqual(Utils.collapseRoots(["/p/2024", "/p", "/p", "/q"]), ["/p", "/q"]);
   assert.deepEqual(Utils.collapseRoots(["C:\\p", "C:\\p\\sub"]), ["C:\\p"]);
