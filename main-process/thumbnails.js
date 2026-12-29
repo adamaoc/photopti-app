@@ -3,7 +3,7 @@ const { getDefaultConcurrency, mapWithConcurrency } = require("./concurrency");
 const { photoMemory } = require("./memory-budget");
 
 const DEFAULT_THUMBNAIL_SIZE = 220;
-const MAX_THUMBNAIL_SIZE = 1024;
+const MAX_THUMBNAIL_SIZE = 2048; // The cover crop editor asks for this size.
 
 async function createThumbnail(filePath, size = DEFAULT_THUMBNAIL_SIZE) {
   const buffer = await photoMemory.run(await estimateMemory(filePath), async () => {

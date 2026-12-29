@@ -21,6 +21,11 @@
     return String(filePath).split(/[\\/]/).pop();
   }
 
+  /** True for formats Chromium cannot show in an <img>. */
+  function needsPreview(filePath) {
+    return /\.(heic|heif|tiff)$/i.test(String(filePath));
+  }
+
   function getParentDir(filePath) {
     const value = String(filePath);
     const separatorIndex = Math.max(value.lastIndexOf('/'), value.lastIndexOf('\\'));
@@ -159,6 +164,7 @@
     getSourceSummary,
     isPathInside,
     loadSettings,
+    needsPreview,
     pruneRoots,
     sanitizeSettings,
     saveSettings,
