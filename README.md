@@ -130,6 +130,12 @@ docs/                   Maintainer documentation
 
 Only the Mac build for Apple chips has been released and tested as a package. Folder discovery is capped at 10,000 files and 12 directory levels (the app tells you when it stops early). Output from nested folders is written to a single flat output folder. Animation is not preserved, and HEIC metadata is not carried over. On Windows and Linux, HEIC photos are decoded more slowly and without their colour profile, so iPhone photos can look slightly dull. Automated tests do not replace hands-on testing of packaged builds or every source codec on macOS, Windows, and Linux.
 
+## Other versions
+
+[Rust-Photopti](https://github.com/adamaoc/rust-photopti) is an experiment: the same features for the Mac, rebuilt in Rust with a new design. You build it yourself.
+
+[People Keep Rewriting Apps in Rust, So I Tried It](https://adamaoc.com/field-notes/rebuilt-photopti-in-rust) tells how that went. Its timings are from before the speed update that is in Photopti 1.0.0.
+
 ## Contributing and support
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting a change. Use the issue templates to [report a bug](https://github.com/adamaoc/photopti-app/issues/new/choose) or request a feature. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
